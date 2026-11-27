@@ -1,0 +1,402 @@
+import '@fontsource-variable/inter';
+import '@fontsource-variable/source-serif-4';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
+import './style.css';
+import { marked } from 'marked';
+import {
+  createProject,
+  deleteProject,
+  ensureActiveProject,
+  getBlocks,
+  getProjects,
+  getSettings,
+  saveBlocks,
+  saveSettings,
+  setActiveProjectId,
+  uid,
+} from '@/utils/store';
+import type { Block, Msg, Project } from '@/utils/types';
+
+// Raw HTML inside captured text is shown as text, never rendered.
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+marked.use({ renderer: { html: ({ text }) => escapeHtml(text) } });
+
+const ICONS = {
+  up: '<path d="M10 15V5M5.5 9.5 10 5l4.5 4.5"/>',
+  down: '<path d="M10 5v10M5.5 10.5 10 15l4.5-4.5"/>',
+  edit: '<path d="M4 16h3l8.5-8.5-3-3L4 13v3Z"/><path d="m11 6 3 3"/>',
+  del: '<path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6"/>',
+  link: '<path d="M8 12 12 8M7 9.5 5.5 11a2.5 2.5 0 0 0 3.5 3.5l1.5-1.5M13 10.5l1.5-1.5A2.5 2.5 0 0 0 11 5.5L9.5 7"/>',
+};
+const icon = (name: keyof typeof ICONS) => `<svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[name]}</svg>`;
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const noteEl = $('note');
+const nameEl = $('project-name');
+let project: Project;
+let blocks: Block[] = [];
+let busy = false; // an editor is open; don't re-render under the user
+let knownIds = new Set<string>();
+
+async function load() {
+  project = await ensureActiveProject();
+  blocks = await getBlocks(project.id);
+  const projects = await getProjects();
+  $<HTMLSelectElement>('project').replaceChildren(
+    ...projects.map((p) => new Option(p.name, p.id, false, p.id === project.id)),
+  );
+  if (document.activeElement !== nameEl) nameEl.textContent = project.name;
+  render();
+}
+
+function render() {
+  if (busy) return;
+  const fresh = knownIds.size ? blocks.filter((b) => !knownIds.has(b.id)).map((b) => b.id) : [];
+  knownIds = new Set(blocks.map((b) => b.id));
+  noteEl.replaceChildren(...blocks.map(blockEl));
+  if (blocks.length <= 1) noteEl.append(emptyState());
+
+  const snippets = blocks.filter((b) => b.kind === 'text').length;
+  $('stats').textContent = `${snippets} snippet${snippets === 1 ? '' : 's'}`;
+
+  if (fresh.length) {
+    const first = noteEl.querySelector<HTMLElement>(`[data-id="${fresh[0]}"]`);
+    first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    fresh.forEach((id) => noteEl.querySelector(`[data-id="${id}"]`)?.classList.add('fresh'));
+  }
+}
+
+function emptyState(): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'empty';
+  el.innerHTML = `
+    <ol>
+      <li><span>Open a page you're learning from, like a ChatGPT answer.</span></li>
+      <li><span>Click <b>Capture</b> at the top, or press <kbd>${shortcut || 'your shortcut'}</kbd>. It only applies to that tab.</span></li>
+      <li><span>Select text. Each selection is <mark>added here</mark> with a link back to where it came from.</span></li>
+    </ol>`;
+  return el;
+}
+
+function blockEl(b: Block, i: number): HTMLElement {
+  const el = document.createElement('div');
+  el.className = `block ${i === 0 ? 'title' : b.kind}`;
+  el.dataset.id = b.id;
+
+  if (i === 0) {
+    el.append(titleEl(b));
+    return el; // the title has no move/delete tools; click it to rename
+  } else if (b.kind === 'heading') {
+    const h = document.createElement('h2');
+    h.textContent = b.text;
+    el.append(h);
+  } else {
+    const md = document.createElement('div');
+    md.className = 'md';
+    md.innerHTML = marked.parse(b.text, { async: false }) as string;
+    el.append(md);
+    if (b.sourceUrl) {
+      const a = document.createElement('a');
+      a.className = 'src';
+      a.href = b.sourceUrl;
+      a.target = '_blank';
+      a.title = b.sourceTitle || b.sourceUrl;
+      let host = b.sourceUrl;
+      try { host = new URL(b.sourceUrl).hostname.replace(/^www\./, ''); } catch { /* keep raw */ }
+      a.innerHTML = icon('link');
+      a.append(` ${host} · ${new Date(b.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+      el.append(a);
+    }
+  }
+
+  const tools = document.createElement('div');
+  tools.className = 'tools';
+  const tool = (name: keyof typeof ICONS, title: string, fn: () => void) => {
+    const btn = document.createElement('button');
+    btn.innerHTML = icon(name);
+    btn.title = title;
+    btn.setAttribute('aria-label', title);
+    if (name === 'del') btn.className = 'del';
+    btn.onclick = fn;
+    tools.append(btn);
+  };
+  if (i > 1) tool('up', 'Move up', () => move(i, -1));
+  if (i > 0 && i < blocks.length - 1) tool('down', 'Move down', () => move(i, 1));
+  tool('edit', 'Edit', () => edit(el, b));
+  if (i > 0) tool('del', 'Delete', () => commit(blocks.filter((x) => x.id !== b.id)));
+  el.append(tools);
+  return el;
+}
+
+/** The note's title doubles as the project name. Click it, type, press Enter. */
+function titleEl(b: Block): HTMLElement {
+  const h = document.createElement('h1');
+  h.setAttribute('aria-label', 'Note title');
+  makeRenamable(h, () => b.text);
+  return h;
+}
+
+/**
+ * Click-to-rename for the project name (header) and the note title: both show
+ * the same name. Enter saves, Escape cancels, an empty name is ignored.
+ */
+function makeRenamable(el: HTMLElement, current: () => string) {
+  el.textContent = current();
+  el.contentEditable = 'plaintext-only';
+  el.spellcheck = false;
+  el.title = 'Click to rename';
+  let saving = ''; // Enter then blur must not rename twice
+  const finish = (save: boolean) => {
+    busy = false;
+    const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!save || !text) el.textContent = current();
+    else if (text !== current() && text !== saving) {
+      saving = text;
+      renameProject(text);
+    }
+    el.scrollLeft = 0;
+  };
+  el.onfocus = () => {
+    busy = true;
+    // select the whole name so typing replaces it
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(range);
+  };
+  el.onblur = () => finish(true);
+  el.onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); el.blur(); }
+    if (e.key === 'Escape') { finish(false); el.blur(); }
+  };
+}
+
+async function renameProject(name: string) {
+  const projects = (await getProjects()).map((p) => (p.id === project.id ? { ...p, name } : p));
+  await chrome.storage.local.set({ projects });
+  project = { ...project, name };
+  const opt = [...$<HTMLSelectElement>('project').options].find((o) => o.value === project.id);
+  if (opt) opt.text = name;
+  if (document.activeElement !== nameEl) nameEl.textContent = name;
+  await commit(blocks.map((x, i) => (i === 0 ? { ...x, text: name } : x)));
+}
+
+function move(i: number, d: number) {
+  const next = [...blocks];
+  [next[i], next[i + d]] = [next[i + d], next[i]];
+  commit(next);
+}
+
+function edit(el: HTMLElement, b: Block) {
+  busy = true;
+  const wrap = document.createElement('div');
+  wrap.className = 'editor';
+  const ta = document.createElement(b.kind === 'heading' ? 'input' : 'textarea') as HTMLInputElement | HTMLTextAreaElement;
+  ta.value = b.text;
+  const row = document.createElement('div');
+  row.className = 'row';
+  const cancel = Object.assign(document.createElement('button'), { className: 'btn ghost', textContent: 'Cancel' });
+  const save = Object.assign(document.createElement('button'), { className: 'btn primary', textContent: 'Save' });
+  cancel.onclick = () => { busy = false; render(); };
+  save.onclick = () => {
+    busy = false;
+    commit(blocks.map((x) => (x.id === b.id ? { ...x, text: ta.value.trim() || x.text } : x)));
+  };
+  ta.onkeydown = (e) => {
+    if (e.key === 'Escape') cancel.click();
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || b.kind === 'heading')) { e.preventDefault(); save.click(); }
+  };
+  row.append(cancel, save);
+  wrap.append(ta, row);
+  el.replaceChildren(wrap);
+  ta.focus();
+}
+
+async function commit(next: Block[]) {
+  blocks = next;
+  await saveBlocks(project.id, blocks);
+  render();
+}
+
+function toMarkdown(): string {
+  return blocks.map((b, i) => (b.kind === 'heading' ? `${i === 0 ? '#' : '##'} ${b.text}` : b.text)).join('\n\n');
+}
+
+// ---------- projects ----------
+makeRenamable(nameEl, () => project?.name ?? '');
+$<HTMLSelectElement>('project').onchange = async (e) => {
+  await setActiveProjectId((e.target as HTMLSelectElement).value);
+  knownIds.clear();
+  load();
+};
+const newForm = $<HTMLFormElement>('new-project-form');
+$('new-project').onclick = () => {
+  newForm.hidden = !newForm.hidden;
+  if (!newForm.hidden) $<HTMLInputElement>('new-project-name').focus();
+};
+$('new-project-cancel').onclick = () => (newForm.hidden = true);
+newForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $<HTMLInputElement>('new-project-name');
+  if (!input.value.trim()) return input.focus();
+  await createProject(input.value.trim());
+  input.value = '';
+  newForm.hidden = true;
+  knownIds.clear();
+  load();
+};
+
+// ---------- capture (per tab) ----------
+let activeTabId: number | undefined;
+let shortcut = '';
+const captureBtn = $('capture');
+
+let captureSupported = true;
+function showCapture(on: boolean, supported = captureSupported) {
+  captureSupported = supported;
+  captureBtn.setAttribute('aria-pressed', String(on && supported));
+  (captureBtn as HTMLButtonElement).disabled = !supported;
+  $('capture-label').textContent = on && supported ? 'Capturing' : 'Capture';
+  const key = shortcut ? ` (${shortcut})` : '';
+  captureBtn.title = !supported
+    ? 'Chrome doesn’t allow extensions on this page'
+    : on
+      ? `Saving every selection in this tab. Click to stop${key}`
+      : `Save every selection in this tab only${key}`;
+}
+
+async function syncActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  activeTabId = tab?.id;
+  // Pluck works wherever its page script answers. Chrome's own pages and the Web Store never do.
+  const supported =
+    activeTabId != null &&
+    (await chrome.tabs.sendMessage(activeTabId, { type: 'ping' } satisfies Msg).then((r) => r === true).catch(() => false));
+  const r: Msg | undefined = await chrome.runtime
+    .sendMessage({ type: 'get-capture-state', tabId: activeTabId } satisfies Msg)
+    .catch(() => undefined);
+  showCapture(r?.type === 'capture-state' && r.on, supported);
+}
+
+captureBtn.onclick = () => {
+  if (activeTabId == null) return;
+  const on = captureBtn.getAttribute('aria-pressed') !== 'true';
+  chrome.runtime.sendMessage({ type: 'capture-state', on, tabId: activeTabId } satisfies Msg);
+  showCapture(on);
+};
+chrome.runtime.onMessage.addListener((msg: Msg) => {
+  if (msg.type === 'capture-state' && msg.tabId === activeTabId) showCapture(msg.on);
+});
+chrome.tabs.onActivated.addListener(syncActiveTab);
+chrome.tabs.onUpdated.addListener((id, info) => { if (id === activeTabId && info.status === 'complete') syncActiveTab(); });
+chrome.windows?.onFocusChanged.addListener(syncActiveTab);
+
+chrome.commands.getAll().then((cmds) => {
+  shortcut = cmds.find((c) => c.name === 'toggle-capture')?.shortcut ?? '';
+  showCapture(captureBtn.getAttribute('aria-pressed') === 'true'); // refresh tooltip with the key
+  if (blocks.length <= 1) render();
+});
+
+// ---------- settings ----------
+const sheet = $('settings');
+const settingsBtn = $('settings-btn');
+async function openSettings(open: boolean) {
+  sheet.hidden = !open;
+  settingsBtn.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const s = await getSettings();
+  $<HTMLInputElement>('ai').checked = s.aiPlacement;
+  $<HTMLInputElement>('apikey').value = s.apiKey;
+  $<HTMLInputElement>('model').value = s.model;
+  $<HTMLInputElement>('rename').value = project.name;
+  disarmDelete();
+}
+settingsBtn.onclick = () => openSettings(sheet.hidden);
+$('close-settings').onclick = async () => {
+  await saveSettings({
+    aiPlacement: $<HTMLInputElement>('ai').checked,
+    apiKey: $<HTMLInputElement>('apikey').value.trim(),
+    model: $<HTMLInputElement>('model').value.trim() || 'claude-haiku-5-5',
+  });
+  const name = $<HTMLInputElement>('rename').value.trim();
+  if (name && name !== project.name) await renameProject(name);
+  openSettings(false);
+};
+
+const delBtn = $('delete-project');
+function disarmDelete() {
+  delBtn.classList.remove('armed');
+  delBtn.textContent = 'Delete project…';
+}
+delBtn.onclick = async () => {
+  if (!delBtn.classList.contains('armed')) {
+    delBtn.classList.add('armed');
+    delBtn.textContent = `Delete “${project.name}” and its notes`;
+    return;
+  }
+  await deleteProject(project.id);
+  openSettings(false);
+  knownIds.clear();
+  load();
+};
+
+// ---------- footer ----------
+$('add-heading').onclick = () => {
+  busy = true;
+  const input = Object.assign(document.createElement('input'), { className: 'heading-input', placeholder: 'Section heading, then Enter' });
+  noteEl.append(input);
+  input.scrollIntoView({ block: 'center' });
+  input.focus();
+  let finished = false;
+  const done = (save: boolean) => {
+    if (finished) return; // Enter followed by blur must not add twice
+    finished = true;
+    busy = false;
+    const text = input.value.trim();
+    if (save && text) commit([...blocks, { id: uid(), kind: 'heading', text, createdAt: Date.now() }]);
+    else render();
+  };
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') done(true);
+    if (e.key === 'Escape') done(false);
+  };
+  input.onblur = () => done(!!input.value.trim());
+};
+$('export').onclick = () => {
+  const url = URL.createObjectURL(new Blob([toMarkdown()], { type: 'text/markdown' }));
+  Object.assign(document.createElement('a'), { href: url, download: `${project.name}.md` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+$('copy').onclick = async () => {
+  const md = toMarkdown();
+  const html = marked.parse(md, { async: false }) as string;
+  await navigator.clipboard.write([
+    new ClipboardItem({
+      'text/html': new Blob([html], { type: 'text/html' }),
+      'text/plain': new Blob([md], { type: 'text/plain' }),
+    }),
+  ]);
+  $('copy-label').textContent = 'Copied';
+  setTimeout(() => ($('copy-label').textContent = 'Copy'), 1500);
+};
+
+// ---------- jump to bottom ----------
+const toBottom = $('to-bottom');
+function updateToBottom() {
+  const gap = noteEl.scrollHeight - noteEl.scrollTop - noteEl.clientHeight;
+  toBottom.classList.toggle('show', gap > 120);
+}
+noteEl.addEventListener('scroll', updateToBottom, { passive: true });
+new ResizeObserver(updateToBottom).observe(noteEl);
+new MutationObserver(updateToBottom).observe(noteEl, { childList: true, subtree: true });
+toBottom.onclick = () => noteEl.scrollTo({ top: noteEl.scrollHeight });
+
+// Live-update whenever the background worker adds a snippet.
+chrome.storage.local.onChanged.addListener((changes) => {
+  if (changes[`blocks:${project?.id}`] || changes.projects || changes.activeProject) load();
+});
+
+syncActiveTab();
+load();

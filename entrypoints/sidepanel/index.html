@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pluck</title>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="project">
+        <span id="project-name" class="project-name" role="textbox" aria-label="Project name" spellcheck="false" title="Click to rename"></span>
+        <span class="switcher" title="Switch project">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4" /></svg>
+          <select id="project" aria-label="Switch project"></select>
+        </span>
+      </div>
+      <button id="capture" class="pill" aria-pressed="false">
+        <span class="dot" aria-hidden="true"></span><span id="capture-label">Capture</span>
+      </button>
+      <button id="new-project" class="icon-btn" title="New project" aria-label="New project">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+      </button>
+      <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings" aria-expanded="false">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="2.6" />
+          <path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6" />
+        </svg>
+      </button>
+    </header>
+
+    <form id="new-project-form" class="inline-form" hidden>
+      <input id="new-project-name" placeholder="Name, e.g. Aerodynamic drag" autocomplete="off" />
+      <button type="submit" class="btn primary">Create</button>
+      <button type="button" id="new-project-cancel" class="btn ghost">Cancel</button>
+    </form>
+
+    <section id="settings" class="sheet" hidden>
+      <div class="sheet-group">
+        <h3>Smart placement</h3>
+        <label class="toggle-row" for="ai">
+          <input type="checkbox" id="ai" />
+          <span>Let AI choose where each snippet goes</span>
+        </label>
+        <label class="field" for="apikey">
+          <span>Anthropic API key</span>
+          <input type="password" id="apikey" placeholder="sk-ant-…" autocomplete="off" />
+        </label>
+        <label class="field" for="model">
+          <span>Model</span>
+          <input id="model" autocomplete="off" />
+        </label>
+        <p class="hint">Your key stays in this browser. Without it, snippets go at the end of the note.</p>
+      </div>
+      <div class="sheet-group">
+        <h3>This project</h3>
+        <label class="field" for="rename">
+          <span>Name</span>
+          <input id="rename" autocomplete="off" />
+        </label>
+        <button id="delete-project" class="btn danger-ghost">Delete project…</button>
+      </div>
+      <div class="sheet-actions">
+        <button id="close-settings" class="btn primary">Save</button>
+      </div>
+    </section>
+
+    <main id="note" class="page"></main>
+    <button id="to-bottom" class="to-bottom" title="Jump to the end" aria-label="Jump to the end of the note">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v11M5.5 10.5 10 15l4.5-4.5" /></svg>
+    </button>
+
+    <footer class="bar foot">
+      <span id="stats" class="stats"></span>
+      <div class="actions">
+        <button id="add-heading" class="btn ghost" title="Add a section heading at the end">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4v12M15 4v12M5 10h10" /></svg>Heading
+        </button>
+        <button id="copy" class="btn ghost" title="Copy with formatting, then paste into Google Docs">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="10" rx="1.5" /><path d="M4 13V4.5A1.5 1.5 0 0 1 5.5 3H12" /></svg><span id="copy-label">Copy</span>
+        </button>
+        <button id="export" class="btn ghost" title="Download as a Markdown file">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 17h12" /></svg>.md
+        </button>
+      </div>
+    </footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
