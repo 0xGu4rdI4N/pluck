@@ -18,19 +18,25 @@ export default defineBackground(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   chrome.tabs.onRemoved.addListener((tabId) => setCapture(tabId, false));
   chrome.tabs.onUpdated.addListener((tabId, info) => {
-    // Chrome resets per-tab badges on navigation; put ON back.
     if (info.status === 'loading') ready.then(() => captureTabs.has(tabId) && badge(tabId, true));
+    // After a reload, start Pluck again in a capturing tab. If the page is now on a site
+    // Pluck has no permission for (e.g. it was only allowed once via the shortcut), switch off.
+    if (info.status === 'complete')
+      ready.then(async () => captureTabs.has(tabId) && !(await startIn(tabId)) && setCapture(tabId, false));
   });
+
+  // Pluck has no site access at install. The first Capture click asks Chrome once for
+  // access to all sites; from then on Pluck runs on every page automatically.
+  chrome.permissions.onAdded.addListener(syncRegistration);
+  chrome.permissions.onRemoved.addListener(syncRegistration);
 
   chrome.runtime.onInstalled.addListener(async () => {
     chrome.contextMenus.create({ id: 'add', title: 'Pluck to notes', contexts: ['selection'] });
+    await syncRegistration();
     // Chrome only adds content scripts to pages loaded after install/update.
-    // Start Pluck in tabs that are already open so nobody has to refresh them.
-    const files = chrome.runtime.getManifest().content_scripts?.[0]?.js ?? [];
-    for (const tab of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*', 'file://*/*'] })) {
-      if (tab.id && !tab.discarded) {
-        chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files }).catch(() => {});
-      }
+    // Start Pluck in already-open tabs on allowed sites so nobody has to refresh them.
+    for (const tab of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })) {
+      if (tab.id && !tab.discarded) startIn(tab.id);
     }
   });
 
@@ -39,7 +45,16 @@ export default defineBackground(() => {
   });
 
   chrome.commands.onCommand.addListener((cmd, tab) => {
-    if (cmd === 'toggle-capture' && tab?.id) ready.then(() => setCapture(tab.id!, !captureTabs.has(tab.id!)));
+    // A keyboard shortcut gives Pluck one-off access to this tab (activeTab), so it works
+    // on any site, even one the user hasn't allowed yet.
+    if (cmd === 'toggle-capture' && tab?.id) {
+      const tabId = tab.id;
+      ready.then(async () => {
+        const on = !captureTabs.has(tabId);
+        if (on && !(await startIn(tabId))) return;
+        setCapture(tabId, on);
+      });
+    }
     if (cmd === 'add-selection' && tab?.id) addFromTab(tab.id);
   });
 
@@ -56,6 +71,13 @@ export default defineBackground(() => {
     if (msg.type === 'capture' && tabId != null) {
       const capture = msg.capture;
       ready.then(() => captureTabs.has(tabId) && enqueue(capture, tabId));
+    }
+    if (msg.type === 'enable' && tabId != null) {
+      startIn(tabId).then(async (ok) => {
+        if (ok) await setCapture(tabId, true);
+        reply(ok);
+      });
+      return true;
     }
     if (msg.type === 'undo') undo(tabId);
     if (msg.type === 'snap' && sender.tab) {
@@ -111,8 +133,45 @@ function badge(tabId: number, on: boolean) {
   chrome.action.setBadgeTextColor?.({ tabId, color: '#1A1A14' }).catch(() => {});
 }
 
+const CONTENT_SCRIPT = 'content-scripts/content.js';
+const SCRIPT_ID = 'pluck';
+
+/** Run Pluck's page script in a tab. Works where the user allowed the site, or after a
+ *  click on Pluck's right-click menu item or a shortcut in that tab. Running twice is harmless. */
+async function startIn(tabId: number): Promise<boolean> {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: [CONTENT_SCRIPT] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Keep the page script registered for exactly the sites the user has allowed. */
+async function syncRegistration() {
+  const origins = ((await chrome.permissions.getAll()).origins ?? []).filter((o) => o === '<all_urls>' || /^(https?|\*):/.test(o));
+  const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [SCRIPT_ID] });
+  if (!origins.length) {
+    if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT_ID] });
+    return;
+  }
+  const script: chrome.scripting.RegisteredContentScript = {
+    id: SCRIPT_ID,
+    js: [CONTENT_SCRIPT],
+    matches: origins,
+    allFrames: true,
+    runAt: 'document_idle',
+    persistAcrossSessions: true,
+  };
+  if (existing.length) await chrome.scripting.updateContentScripts([script]);
+  else await chrome.scripting.registerContentScripts([script]);
+}
+
 async function addFromTab(tabId: number) {
-  const capture = await chrome.tabs.sendMessage(tabId, { type: 'read-selection' } satisfies Msg).catch(() => null);
+  const read = () => chrome.tabs.sendMessage(tabId, { type: 'read-selection' } satisfies Msg).catch(() => null);
+  let capture = await read();
+  // Not running here yet: the menu click or shortcut lets Pluck start in this tab now.
+  if (capture === null && (await startIn(tabId))) capture = await read();
   if (capture?.markdown) enqueue(capture, tabId);
 }
 

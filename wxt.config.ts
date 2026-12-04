@@ -5,10 +5,10 @@ export default defineConfig({
   manifest: {
     name: 'Pluck',
     description: 'Pluck the lines that matter from anything you read into notes that organise themselves.',
-    permissions: ['storage', 'unlimitedStorage', 'contextMenus', 'sidePanel', 'scripting'],
-    // <all_urls> adds no new install warning (the content script already runs on all sites);
-    // it lets Pluck read tab addresses and start itself in tabs that were open before install.
-    host_permissions: ['<all_urls>'],
+    permissions: ['storage', 'unlimitedStorage', 'contextMenus', 'sidePanel', 'scripting', 'activeTab'],
+    // No site access at install: the first Capture click asks for it once (Chrome prompt).
+    // activeTab lets the right-click menu and shortcuts work before that.
+    optional_host_permissions: ['<all_urls>'],
     action: { default_title: 'Open Pluck notes' },
     commands: {
       'toggle-capture': {

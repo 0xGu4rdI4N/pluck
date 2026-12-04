@@ -1,12 +1,14 @@
 import { cloneRange, createConverter } from '@/utils/markdown';
 import type { Capture, Msg, SnapRect } from '@/utils/types';
 
-// Runs on every page. When capture mode is on, each finished mouse selection
+// Runs on sites the user has allowed. When capture mode is on, each finished mouse selection
 // is converted to Markdown (keeps bold, lists, code, LaTeX, tables) and sent to the
 // background. Charts and pictures inside the selection are saved as screenshots.
 
 export default defineContentScript({
-  matches: ['<all_urls>'],
+  // Not in the manifest: the background registers it only for sites the user has allowed.
+  registration: 'runtime',
+  matches: [],
   main() {
     // When Pluck is installed or updated it starts itself in already-open tabs. If a live copy
     // is already running here, stop. (A copy left over from before an update reports dead.)

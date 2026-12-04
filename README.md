@@ -17,7 +17,8 @@ on, a small AI model decides *where* in the note each snippet belongs.
    `.output/chrome-mv3` folder.
 3. Pin the extension and click its icon: the notes side panel opens.
 4. **Reload any tabs that were already open** (content scripts only attach to pages loaded after install).
-5. Press **Alt+Shift+N** (Option+Shift+N on Mac) to toggle Capture. The icon shows a blue **ON** badge.
+5. Click **Capture** in the side panel, or press **Alt+Shift+N** (Option+Shift+N on Mac). The first time, Chrome asks
+   whether Pluck may work on all websites (Pluck installs with no site access). The icon shows a yellow **ON** badge.
    Capture is per tab: only selections in that tab are added, and new tabs start with it off. A toast confirms each one and offers **Undo**.
    - **Alt+Shift+M** adds just the current selection, without turning on Capture mode.
    - Right-click a selection → **Pluck to notes** works too.

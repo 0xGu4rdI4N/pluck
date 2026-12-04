@@ -1,6 +1,6 @@
 # Pluck privacy policy
 
-_Last updated: 4 December 2026_
+_Last updated: 5 December 2026_
 
 Pluck is a Chrome extension that saves text, tables and charts you select on web pages into
 notes you keep in Chrome's side panel. This policy explains what data Pluck handles and where
@@ -41,12 +41,13 @@ policy. With Smart placement off, which is the default, Pluck sends nothing anyw
 
 ## Page access
 
-Pluck asks Chrome for access to all websites so that it can work on whatever you read. It uses
-that access only to:
+Pluck installs with no access to any website. The first time you click Capture, Chrome asks
+you whether Pluck may work on all websites, so that it can work on whatever you read. You can
+withdraw this at any time in Chrome's extension settings. Pluck uses that access only to:
 
 - read the text you select, after you turn on Capture for that tab or choose "Pluck to notes",
 - take a screenshot of a chart or picture that is part of your selection, and
-- start itself in tabs that were already open when Pluck was installed or updated.
+- start itself in tabs that were already open when Pluck was updated.
 
 It doesn't read pages you don't capture from, and it doesn't track your browsing.
 

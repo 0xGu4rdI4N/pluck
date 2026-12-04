@@ -253,39 +253,69 @@ let activeTabId: number | undefined;
 let shortcut = '';
 const captureBtn = $('capture');
 
-let captureSupported = true;
-function showCapture(on: boolean, supported = captureSupported) {
-  captureSupported = supported;
-  captureBtn.setAttribute('aria-pressed', String(on && supported));
-  (captureBtn as HTMLButtonElement).disabled = !supported;
-  $('capture-label').textContent = on && supported ? 'Capturing' : 'Capture';
+// `running`: Pluck's page script answers in this tab. When it doesn't, clicking Capture
+// asks Chrome for access to the site first.
+let captureRunning = true;
+let blocked = false; // Chrome's own pages and the Web Store, where no extension may run
+function showCapture(on: boolean, running = captureRunning) {
+  captureRunning = running;
+  captureBtn.setAttribute('aria-pressed', String(on && running));
+  (captureBtn as HTMLButtonElement).disabled = blocked;
+  $('capture-label').textContent = on && running ? 'Capturing' : 'Capture';
   const key = shortcut ? ` (${shortcut})` : '';
-  captureBtn.title = !supported
+  captureBtn.title = blocked
     ? 'Chrome doesn’t allow extensions on this page'
-    : on
+    : on && running
       ? `Saving every selection in this tab. Click to stop${key}`
       : `Save every selection in this tab only${key}`;
+}
+
+const siteHint = $('site-hint');
+function hint(text: string | null) {
+  siteHint.hidden = text === null;
+  if (text !== null) $('site-hint-text').textContent = text;
 }
 
 async function syncActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   activeTabId = tab?.id;
-  // Pluck works wherever its page script answers. Chrome's own pages and the Web Store never do.
-  const supported =
+  hint(null);
+  // tab.url is only visible on sites Pluck may access; anything else that we can see
+  // and that isn't a web page is a page where Chrome blocks extensions.
+  blocked = !!tab?.url && !/^(https?|file):/.test(tab.url);
+  const running =
     activeTabId != null &&
     (await chrome.tabs.sendMessage(activeTabId, { type: 'ping' } satisfies Msg).then((r) => r === true).catch(() => false));
   const r: Msg | undefined = await chrome.runtime
     .sendMessage({ type: 'get-capture-state', tabId: activeTabId } satisfies Msg)
     .catch(() => undefined);
-  showCapture(r?.type === 'capture-state' && r.on, supported);
+  showCapture(r?.type === 'capture-state' && r.on, running);
 }
 
-captureBtn.onclick = () => {
-  if (activeTabId == null) return;
+async function enableHere(tabId: number) {
+  const ok = await chrome.runtime.sendMessage({ type: 'enable', tabId } satisfies Msg).catch(() => false);
+  if (ok) {
+    hint(null);
+    showCapture(true, true);
+  } else hint('Chrome doesn’t let extensions run on this page. Try it on a normal website.');
+}
+
+captureBtn.onclick = async () => {
+  const tabId = activeTabId;
+  if (tabId == null) return;
   const on = captureBtn.getAttribute('aria-pressed') !== 'true';
-  chrome.runtime.sendMessage({ type: 'capture-state', on, tabId: activeTabId } satisfies Msg);
-  showCapture(on);
+  if (!on || captureRunning) {
+    chrome.runtime.sendMessage({ type: 'capture-state', on, tabId } satisfies Msg);
+    showCapture(on);
+    return;
+  }
+  // Pluck isn't running in this tab yet. The first time, Chrome asks once whether Pluck may
+  // work on all sites (it installs with no site access); after that this resolves at once.
+  const granted = await chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
+  if (granted) enableHere(tabId);
+  else hint('Pluck needs your OK to read the pages you capture from. Click Capture again to allow it.');
 };
+
 chrome.runtime.onMessage.addListener((msg: Msg) => {
   if (msg.type === 'capture-state' && msg.tabId === activeTabId) showCapture(msg.on);
 });

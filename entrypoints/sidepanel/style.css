@@ -297,3 +297,16 @@ kbd {
 }
 .to-bottom.show { opacity: 1; transform: none; pointer-events: auto; }
 .to-bottom:hover { opacity: 0.85; }
+
+/* Shown when Pluck needs the user's OK before it can run on the current site */
+.site-hint {
+  margin: 0 10px 10px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--mark-soft);
+  color: var(--mark-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.site-hint p { margin: 0; }
+.site-hint[hidden] { display: none; }

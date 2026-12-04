@@ -41,6 +41,7 @@ export type Msg =
   | { type: 'toast'; text: string; undoable: boolean }
   | { type: 'read-selection' }
   | { type: 'ping' }
+  | { type: 'enable'; tabId: number }
   /** Ask the background to screenshot these viewport rectangles (charts, images). */
   | { type: 'snap'; rects: SnapRect[]; viewportWidth: number };
 

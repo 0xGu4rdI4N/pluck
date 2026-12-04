@@ -1,7 +1,7 @@
-# Chrome Web Store submission: Pluck 0.2.0
+# Chrome Web Store submission: Pluck 0.2.1
 
 Everything the Developer Dashboard asks for, in the order it asks. Copy each block into the
-matching field. Upload file: `.output/pluck-0.2.0-chrome.zip` (rebuild with `npm run zip`).
+matching field. Upload file: `.output/pluck-0.2.1-chrome.zip` (rebuild with `npm run zip`).
 
 ---
 
@@ -18,7 +18,7 @@ matching field. Upload file: `.output/pluck-0.2.0-chrome.zip` (rebuild with `npm
 
 ## 2. Package tab
 
-Upload `pluck-0.2.0-chrome.zip`. Name, version, icons and permissions are read from it.
+Upload `pluck-0.2.1-chrome.zip`. Name, version, icons and permissions are read from it.
 
 ---
 
@@ -109,8 +109,9 @@ Pluck saves text, tables and charts that the user selects on a web page into not
 | `unlimitedStorage` | `Notes can include screenshots of charts the user captured, which can exceed the default 10 MB local storage limit.` |
 | `contextMenus` | `Adds a "Pluck to notes" item to the right-click menu so the user can save a selection without turning on capture mode.` |
 | `sidePanel` | `Shows the user's notes in Chrome's side panel next to the page they are reading.` |
-| `scripting` | `When Pluck is installed or updated, it starts its selection script in tabs that are already open, so the user doesn't have to reload them.` |
-| Host permission `<all_urls>` | `The user can capture selections on any site they read (AI chats, documentation, articles). Access is needed to read the user's selection, to screenshot a chart the user selected (chrome.tabs.captureVisibleTab), and to call the Anthropic API when the user turns on Smart placement. Nothing is read unless the user turns on capture for that tab or chooses "Pluck to notes".` |
+| `scripting` | `Starts Pluck's selection script in a tab when the user turns on capture there, and keeps it registered for pages the user has allowed Pluck on.` |
+| `activeTab` | `Lets the "Pluck to notes" right-click item and the keyboard shortcuts save the user's selection from the current tab, even before the user has granted any site access.` |
+| Optional host permission `<all_urls>` | `Not granted at install. The first time the user clicks Capture, Pluck asks for it with Chrome's permission prompt, so the user can capture from any site they read (AI chats, documentation, articles). It is used to read the selection the user makes while capture is on, and to screenshot a chart the user selected (chrome.tabs.captureVisibleTab requires all-site access). Nothing is read unless the user turns on capture for that tab or chooses "Pluck to notes".` |
 
 **Are you using remote code?** → **No, I am not using remote code.**
 (All code is in the package. The Anthropic API returns data, not code.)
@@ -143,7 +144,7 @@ Leave everything else unticked (personal info, health, financial, location, web 
 ## 6. Submit for review
 
 Click **Submit for review**. Leave "Publish automatically after review" on.
-Reviews usually take a few days; access to all sites can add time. If it's rejected, the email
+Reviews usually take a few days. If it's rejected, the email
 names the rule. The usual causes are a vague permission justification or a privacy policy link
 that doesn't open without signing in.
 
