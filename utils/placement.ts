@@ -22,9 +22,12 @@ Prefer append when unsure: the student reads in order, so the end is usually rig
 
 function outline(blocks: Block[]): string {
   return blocks
-    .map((b, i) => `${i + 1}. [${b.kind === 'heading' ? 'H' : 'T'}] ${b.text.replace(/\s+/g, ' ').slice(0, 240)}`)
+    .map((b, i) => `${i + 1}. [${b.kind === 'heading' ? 'H' : 'T'}] ${forModel(b.text).replace(/\s+/g, ' ').slice(0, 240)}`)
     .join('\n');
 }
+
+/** Screenshots are stored inline as huge data URLs; the model only needs to know one is there. */
+const forModel = (text: string) => text.replace(/!\[([^\]]*)\]\(data:[^)]*\)/g, '[image: $1]');
 
 export async function decidePlacement(blocks: Block[], snippet: string, settings: Settings): Promise<Placement> {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
@@ -36,7 +39,7 @@ export async function decidePlacement(blocks: Block[], snippet: string, settings
     messages: [
       {
         role: 'user',
-        content: `<note_outline>\n${outline(blocks)}\n</note_outline>\n\n<new_snippet>\n${snippet.slice(0, 4000)}\n</new_snippet>`,
+        content: `<note_outline>\n${outline(blocks)}\n</note_outline>\n\n<new_snippet>\n${forModel(snippet).slice(0, 4000)}\n</new_snippet>`,
       },
     ],
   });

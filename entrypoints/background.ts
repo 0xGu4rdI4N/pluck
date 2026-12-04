@@ -1,6 +1,6 @@
 import { decidePlacement } from '@/utils/placement';
 import { ensureActiveProject, getBlocks, getSettings, saveBlocks, uid } from '@/utils/store';
-import type { Block, Capture, Msg, Placement } from '@/utils/types';
+import type { Block, Capture, Msg, Placement, SnapRect } from '@/utils/types';
 
 // The background worker is the single writer of notes: content scripts and the
 // side panel send it messages, so two tabs can never overwrite each other.
@@ -58,8 +58,42 @@ export default defineBackground(() => {
       ready.then(() => captureTabs.has(tabId) && enqueue(capture, tabId));
     }
     if (msg.type === 'undo') undo(tabId);
+    if (msg.type === 'snap' && sender.tab) {
+      snapCharts(sender.tab.windowId, msg.rects, msg.viewportWidth)
+        .then((images) => reply({ images }))
+        .catch((e) => {
+          console.warn('Pluck chart screenshot failed', e);
+          reply({ images: [] });
+        });
+      return true;
+    }
   });
 });
+
+// Screenshot the visible tab once and cut out each chart. Wide images are scaled down
+// to keep notes light; PNG keeps chart lines and labels sharp.
+const MAX_IMAGE_WIDTH = 1400;
+async function snapCharts(windowId: number, rects: SnapRect[], viewportWidth: number): Promise<(string | null)[]> {
+  const shot = await chrome.tabs.captureVisibleTab(windowId, { format: 'png' });
+  const bitmap = await createImageBitmap(await (await fetch(shot)).blob());
+  const scale = bitmap.width / viewportWidth; // device pixels per CSS pixel
+  return Promise.all(
+    rects.map(async (r) => {
+      const sx = Math.round(r.x * scale);
+      const sy = Math.round(r.y * scale);
+      const sw = Math.min(Math.round(r.w * scale), bitmap.width - sx);
+      const sh = Math.min(Math.round(r.h * scale), bitmap.height - sy);
+      if (sw < 8 || sh < 8) return null; // chart was scrolled out of view
+      const k = Math.min(1, MAX_IMAGE_WIDTH / sw);
+      const canvas = new OffscreenCanvas(Math.round(sw * k), Math.round(sh * k));
+      canvas.getContext('2d')!.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return `data:image/png;base64,${btoa(bin)}`;
+    }),
+  );
+}
 
 async function setCapture(tabId: number, on: boolean) {
   await ready;

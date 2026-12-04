@@ -40,4 +40,13 @@ export type Msg =
   | { type: 'capture-state'; on: boolean; tabId?: number }
   | { type: 'toast'; text: string; undoable: boolean }
   | { type: 'read-selection' }
-  | { type: 'ping' };
+  | { type: 'ping' }
+  /** Ask the background to screenshot these viewport rectangles (charts, images). */
+  | { type: 'snap'; rects: SnapRect[]; viewportWidth: number };
+
+export interface SnapRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}

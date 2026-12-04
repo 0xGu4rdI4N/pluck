@@ -2,7 +2,7 @@
   "name": "pluck",
   "description": "Highlight-to-notes: build your own notes from anything you read, with AI placement.",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "wxt",

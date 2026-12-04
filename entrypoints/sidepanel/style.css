@@ -211,6 +211,7 @@ kbd {
 .md pre code { background: none; padding: 0; }
 .md blockquote { margin: 0 0 0.6em; padding-left: 12px; border-left: 2px solid var(--line); color: var(--muted); }
 .md a { color: var(--accent); }
+.md img { display: block; max-width: 100%; height: auto; margin: 4px 0 0.6em; border-radius: 6px; border: 1px solid var(--line); }
 .md table {
   display: block; overflow-x: auto;
   border-collapse: collapse;
