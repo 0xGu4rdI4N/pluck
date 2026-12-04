@@ -65,4 +65,4 @@ If this policy changes, the new version will be posted at this address with a ne
 
 ## Contact
 
-Questions about privacy: [your contact email]
+Questions about privacy: guardian1265@gmail.com
