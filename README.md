@@ -39,7 +39,9 @@ While developing, `npm run dev` opens a Chrome window with the extension loaded 
 | Framework | [WXT](https://wxt.dev) + TypeScript + Vite | Modern extension tooling: hot reload, builds for Chrome/Edge/Firefox from one codebase |
 | Content script | `entrypoints/content.ts` | Watches selections, converts the selected HTML to Markdown (Turndown), shows toasts |
 | Background worker | `entrypoints/background.ts` | Single writer of notes: shortcuts, context menu, capture queue, undo |
-| AI placement | `utils/placement.ts` | Sends the note's *outline* + the snippet to Claude; gets back `append` / `insert_after` / `new_section` as validated JSON |
+| AI placement | `utils/placement.ts` | Sends the note's *outline* + the snippet to the chosen AI (Pluck AI, or the user's own Anthropic / OpenAI / Gemini / OpenRouter / OpenAI-compatible key); gets back `append` / `insert_after` / `new_section` |
+| Accounts | `utils/account.ts` | Email-code sign-in, plan and usage, checkout and billing links, Pluck AI calls |
+| Server | `supabase/` | Supabase: `accounts` table + quota functions, and Edge Functions `place` (Claude Haiku), `account` (plan, Dodo checkout and portal), `dodo-webhook` (subscription updates). Setup: [docs/PAID-SETUP.md](docs/PAID-SETUP.md) |
 | Storage | `utils/store.ts` | Projects and blocks in `chrome.storage.local` (private, offline) |
 | Side panel | `entrypoints/sidepanel/` | Read, edit, reorder, delete, switch projects, export |
 
@@ -69,13 +71,11 @@ The core idea is good: one gesture to save what you're reading, with the note or
 
 ## Roadmap
 
-- **v0.1 (this build):** capture mode, projects, side panel, Undo, Markdown + Google-Docs copy, optional AI placement.
-- **v0.2:** capture the user's question from ChatGPT/Claude/Gemini pages; keyboard-only selection; images/diagrams.
-- **v0.3: Sync.** One-way push to Google Docs (via `chrome.identity` + Docs API), Notion, or an Obsidian folder.
-  Needs a Google Cloud OAuth client: a 15-minute setup you do once.
-- **v0.4: Accounts + backend** (only if you want sharing/multi-device or don't want users to bring an API key):
-  Supabase (auth + Postgres) and a tiny server route that calls Claude, so the key isn't in the browser.
-- **v1.0:** Chrome Web Store listing ($5 one-time developer fee), revision features (quiz, flashcards).
+- **v0.1:** capture mode, projects, side panel, Undo, Markdown + Google-Docs copy, optional AI placement.
+- **v0.2:** tables, charts as pictures, per-tab capture, site access asked on first use.
+- **v0.3 (this build):** smart placement with any provider (own key, free) or **Pluck AI** (50 free, then
+  Pluck Plus at $3/month or $24/year via Dodo Payments). Server setup: [docs/PAID-SETUP.md](docs/PAID-SETUP.md).
+- **Next:** sync (Google Docs, Notion, Obsidian) and revision features (quiz me, flashcards) as Plus perks.
 
 ## Limitations right now
 

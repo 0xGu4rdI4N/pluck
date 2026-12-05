@@ -42,19 +42,64 @@
     <section id="settings" class="sheet" hidden>
       <div class="sheet-group">
         <h3>Smart placement</h3>
-        <label class="toggle-row" for="ai">
-          <input type="checkbox" id="ai" />
-          <span>Let AI choose where each snippet goes</span>
-        </label>
-        <label class="field" for="apikey">
-          <span>Anthropic API key</span>
-          <input type="password" id="apikey" placeholder="sk-ant-…" autocomplete="off" />
-        </label>
-        <label class="field" for="model">
-          <span>Model</span>
-          <input id="model" autocomplete="off" />
-        </label>
-        <p class="hint">Your key stays in this browser. Without it, snippets go at the end of the note.</p>
+        <p class="hint">AI reads your note’s outline and puts each snippet under the right heading. It never rewrites your words.</p>
+        <div class="seg" role="radiogroup" aria-label="Smart placement">
+          <label><input type="radio" name="ai-mode" value="off" /><span>Off</span></label>
+          <label><input type="radio" name="ai-mode" value="pluck" /><span>Pluck AI</span></label>
+          <label><input type="radio" name="ai-mode" value="own" /><span>My own key</span></label>
+        </div>
+
+        <div id="mode-pluck" class="mode-panel" hidden>
+          <p id="pluck-unavailable" class="hint" hidden>Pluck AI is coming soon. Until then, use your own key.</p>
+          <div id="signed-out" hidden>
+            <p class="hint">50 free placements, then Pluck Plus for $3 a month or $24 a year. No API key needed. Sign in with your email to start.</p>
+            <form id="signin-form" class="row">
+              <input id="email" type="email" placeholder="you@example.com" autocomplete="email" required />
+              <button class="btn primary" type="submit">Send code</button>
+            </form>
+            <form id="code-form" class="row" hidden>
+              <input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" maxlength="10" required />
+              <button class="btn primary" type="submit">Sign in</button>
+            </form>
+          </div>
+          <div id="signed-in" hidden>
+            <p class="account-line"><span id="acct-email"></span><span id="acct-plan" class="plan-badge"></span></p>
+            <div class="meter" aria-hidden="true"><span id="meter-fill"></span></div>
+            <p id="acct-usage" class="hint"></p>
+            <div class="row wrap">
+              <button id="buy-month" class="btn primary" type="button">Upgrade · $3/month</button>
+              <button id="buy-year" class="btn ghost" type="button">$24/year</button>
+              <button id="manage" class="btn ghost" type="button" hidden>Manage billing</button>
+              <button id="sign-out" class="btn ghost" type="button">Sign out</button>
+            </div>
+          </div>
+          <p id="auth-msg" class="hint" role="status"></p>
+          <p class="hint">To choose a spot, Pluck AI sends the snippet and your note’s outline to Pluck’s server and Anthropic. Pluck doesn’t keep either.</p>
+        </div>
+
+        <div id="mode-own" class="mode-panel" hidden>
+          <label class="field" for="provider">
+            <span>Provider</span>
+            <select id="provider"></select>
+          </label>
+          <label class="field" for="baseurl" id="baseurl-field" hidden>
+            <span>Server URL</span>
+            <input id="baseurl" placeholder="http://localhost:11434/v1" autocomplete="off" />
+          </label>
+          <label class="field" for="apikey">
+            <span>API key</span>
+            <input type="password" id="apikey" autocomplete="off" />
+          </label>
+          <label class="field" for="model">
+            <span>Model</span>
+            <input id="model" autocomplete="off" />
+          </label>
+          <div class="row">
+            <button id="test-ai" class="btn ghost" type="button">Test</button>
+            <span id="test-msg" class="hint" role="status"></span>
+          </div>
+          <p class="hint">Your key stays in this browser and is only sent to the provider you choose.</p>
+        </div>
       </div>
       <div class="sheet-group">
         <h3>This project</h3>

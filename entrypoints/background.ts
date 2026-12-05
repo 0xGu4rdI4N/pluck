@@ -1,4 +1,4 @@
-import { decidePlacement } from '@/utils/placement';
+import { decidePlacement, placementProblem } from '@/utils/placement';
 import { ensureActiveProject, getBlocks, getSettings, saveBlocks, uid } from '@/utils/store';
 import type { Block, Capture, Msg, Placement, SnapRect } from '@/utils/types';
 
@@ -195,13 +195,13 @@ async function add(capture: Capture, tabId?: number) {
 
   let where = 'at the end';
   let placement: Placement = { action: 'append' };
-  if (settings.aiPlacement && settings.apiKey) {
+  if (settings.aiMode !== 'off') {
     if (tabId) toast(tabId, 'Finding the right spot…', false);
     try {
       placement = await decidePlacement(blocks, block.text, settings);
     } catch (e) {
       console.warn('AI placement failed, appending instead', e);
-      where = 'at the end (AI unavailable)';
+      where = `at the end. ${placementProblem(e)}`;
     }
   }
 

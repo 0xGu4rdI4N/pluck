@@ -1,1 +1,5 @@
-{ "extends": "./.wxt/tsconfig.json" }
+{
+  "extends": "./.wxt/tsconfig.json",
+  // The server functions run on Deno (Supabase); only their shared prompt file is part of the extension.
+  "exclude": [".output", "supabase/functions/*/index.ts", "supabase/functions/_shared/server.ts"]
+}

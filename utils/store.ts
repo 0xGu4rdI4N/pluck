@@ -1,9 +1,24 @@
-import type { Block, Project, Settings } from './types';
+import type { Block, Project, Provider, Settings } from './types';
 
 // Everything lives in chrome.storage.local: private, offline, survives restarts.
 // Swapping this file for a cloud sync layer later doesn't touch the rest of the app.
 
-const DEFAULT_SETTINGS: Settings = { aiPlacement: false, apiKey: '', model: 'claude-haiku-5-5' };
+export const PROVIDERS: { id: Provider; name: string; model: string; keyHint: string }[] = [
+  { id: 'anthropic', name: 'Anthropic (Claude)', model: 'claude-haiku-5-5', keyHint: 'sk-ant-…' },
+  { id: 'openai', name: 'OpenAI', model: 'gpt-5-mini', keyHint: 'sk-…' },
+  { id: 'gemini', name: 'Google Gemini', model: 'gemini-flash-latest', keyHint: 'AIza…' },
+  { id: 'openrouter', name: 'OpenRouter (any model)', model: '', keyHint: 'sk-or-…' },
+  { id: 'custom', name: 'Other (OpenAI-compatible)', model: '', keyHint: 'optional' },
+];
+
+const DEFAULT_SETTINGS: Settings = { aiMode: 'off', provider: 'anthropic', keys: {}, models: {}, baseUrl: '' };
+
+/** Settings saved by Pluck 0.2 and earlier: one Anthropic key and a checkbox. */
+interface LegacySettings {
+  aiPlacement?: boolean;
+  apiKey?: string;
+  model?: string;
+}
 
 export const uid = () => crypto.randomUUID();
 
@@ -13,7 +28,22 @@ async function get<T>(key: string, fallback: T): Promise<T> {
 }
 const set = (key: string, value: unknown) => chrome.storage.local.set({ [key]: value });
 
-export const getSettings = async () => ({ ...DEFAULT_SETTINGS, ...(await get<Partial<Settings>>('settings', {})) });
+export async function getSettings(): Promise<Settings> {
+  const saved = await get<Partial<Settings> & LegacySettings>('settings', {});
+  if (saved.aiMode === undefined && (saved.apiKey || saved.aiPlacement !== undefined)) {
+    return {
+      ...DEFAULT_SETTINGS,
+      aiMode: saved.aiPlacement && saved.apiKey ? 'own' : 'off',
+      keys: saved.apiKey ? { anthropic: saved.apiKey } : {},
+      models: saved.model ? { anthropic: saved.model } : {},
+    };
+  }
+  return { ...DEFAULT_SETTINGS, ...saved, keys: { ...saved.keys }, models: { ...saved.models } };
+}
+
+/** The model to use for a provider: what the user typed, else the provider's default. */
+export const modelFor = (s: Settings, p: Provider = s.provider) =>
+  s.models[p]?.trim() || PROVIDERS.find((x) => x.id === p)!.model;
 export const saveSettings = (s: Settings) => set('settings', s);
 
 export const getProjects = () => get<Project[]>('projects', []);

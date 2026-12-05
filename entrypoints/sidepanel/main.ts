@@ -11,12 +11,15 @@ import {
   getBlocks,
   getProjects,
   getSettings,
+  PROVIDERS,
   saveBlocks,
   saveSettings,
   setActiveProjectId,
   uid,
 } from '@/utils/store';
-import type { Block, Msg, Project } from '@/utils/types';
+import type { AccountInfo, AiMode, Block, Msg, Project, Provider, Settings } from '@/utils/types';
+import { checkoutUrl, getAccount, getSession, pluckAiAvailable, PluckError, portalUrl, sendCode, signOut, verifyCode } from '@/utils/account';
+import { placementProblem, testPlacement } from '@/utils/placement';
 
 // Raw HTML inside captured text is shown as text, never rendered.
 const escapeHtml = (s: string) =>
@@ -332,28 +335,180 @@ chrome.commands.getAll().then((cmds) => {
 // ---------- settings ----------
 const sheet = $('settings');
 const settingsBtn = $('settings-btn');
+let draft: Settings; // edited in the sheet, saved on Save
+
+const modeRadios = () => [...document.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]')];
+const providerSel = $<HTMLSelectElement>('provider');
+providerSel.innerHTML = PROVIDERS.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
+
 async function openSettings(open: boolean) {
   sheet.hidden = !open;
   settingsBtn.setAttribute('aria-expanded', String(open));
   if (!open) return;
-  const s = await getSettings();
-  $<HTMLInputElement>('ai').checked = s.aiPlacement;
-  $<HTMLInputElement>('apikey').value = s.apiKey;
-  $<HTMLInputElement>('model').value = s.model;
+  draft = await getSettings();
+  modeRadios().forEach((r) => (r.checked = r.value === draft.aiMode));
+  providerSel.value = draft.provider;
+  showProvider();
+  showMode();
   $<HTMLInputElement>('rename').value = project.name;
   disarmDelete();
 }
 settingsBtn.onclick = () => openSettings(sheet.hidden);
+
+/** Copy what's typed for the current provider into the draft. */
+function readProviderFields() {
+  draft.keys[draft.provider] = $<HTMLInputElement>('apikey').value.trim();
+  draft.models[draft.provider] = $<HTMLInputElement>('model').value.trim();
+  draft.baseUrl = $<HTMLInputElement>('baseurl').value.trim();
+}
+function showProvider() {
+  const p = PROVIDERS.find((x) => x.id === draft.provider)!;
+  $<HTMLInputElement>('apikey').value = draft.keys[p.id] ?? '';
+  $<HTMLInputElement>('apikey').placeholder = p.keyHint;
+  $<HTMLInputElement>('model').value = draft.models[p.id] ?? '';
+  $<HTMLInputElement>('model').placeholder = p.model || (p.id === 'openrouter' ? 'e.g. openai/gpt-5-mini' : 'e.g. llama3.2');
+  $<HTMLInputElement>('baseurl').value = draft.baseUrl;
+  $('baseurl-field').hidden = p.id !== 'custom';
+  setMsg('test-msg', '');
+}
+providerSel.onchange = () => {
+  readProviderFields();
+  draft.provider = providerSel.value as Provider;
+  showProvider();
+};
+
+function showMode() {
+  draft.aiMode = (modeRadios().find((r) => r.checked)?.value as AiMode) ?? 'off';
+  $('mode-pluck').hidden = draft.aiMode !== 'pluck';
+  $('mode-own').hidden = draft.aiMode !== 'own';
+  if (draft.aiMode === 'pluck') refreshAccount();
+}
+modeRadios().forEach((r) => (r.onchange = showMode));
+
+function setMsg(id: string, text: string, error = false) {
+  const el = $(id);
+  el.textContent = text;
+  el.classList.toggle('error', error);
+}
+const problem = (e: unknown) => (e instanceof PluckError ? e.message : 'Something went wrong. Try again.');
+
+$('test-ai').onclick = async () => {
+  readProviderFields();
+  const btn = $<HTMLButtonElement>('test-ai');
+  btn.disabled = true;
+  setMsg('test-msg', 'Testing…');
+  try {
+    setMsg('test-msg', await testPlacement({ ...draft, aiMode: 'own' }));
+  } catch (e) {
+    setMsg('test-msg', placementProblem(e), true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
 $('close-settings').onclick = async () => {
-  await saveSettings({
-    aiPlacement: $<HTMLInputElement>('ai').checked,
-    apiKey: $<HTMLInputElement>('apikey').value.trim(),
-    model: $<HTMLInputElement>('model').value.trim() || 'claude-haiku-5-5',
-  });
+  readProviderFields();
+  await saveSettings(draft);
   const name = $<HTMLInputElement>('rename').value.trim();
   if (name && name !== project.name) await renameProject(name);
   openSettings(false);
 };
+
+// ---------- Pluck AI account ----------
+let codeEmail = '';
+
+async function refreshAccount() {
+  const available = pluckAiAvailable;
+  $('pluck-unavailable').hidden = available;
+  const session = available ? await getSession() : null;
+  $('signed-out').hidden = !available || !!session;
+  $('signed-in').hidden = !session;
+  if (!session) return;
+  $('acct-email').textContent = session.email;
+  try {
+    showAccount(await getAccount());
+  } catch (e) {
+    if (e instanceof PluckError && e.code === 'signin') return refreshAccount();
+    setMsg('auth-msg', problem(e), true);
+  }
+}
+
+function showAccount(a: AccountInfo) {
+  const plus = a.plan === 'plus';
+  const used = plus ? a.monthUsed : a.freeUsed;
+  const limit = plus ? a.monthLimit : a.freeLimit;
+  const badge = $('acct-plan');
+  badge.textContent = plus ? 'PLUS' : 'FREE';
+  badge.classList.toggle('plus', plus);
+  $('meter-fill').style.width = `${Math.min(100, (used / Math.max(limit, 1)) * 100)}%`;
+  $('meter-fill').parentElement!.classList.toggle('full', used >= limit);
+  const renew = a.periodEnd ? new Date(a.periodEnd).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+  $('acct-usage').textContent = plus
+    ? a.status === 'cancelled'
+      ? `Plus until ${renew}, then back to free. ${used} of ${limit} placements used this month.`
+      : `${used} of ${limit} placements this month (fair use).${renew ? ` Renews ${renew}.` : ''}`
+    : used >= limit
+      ? `All ${limit} free placements used. Upgrade to keep Pluck AI, or switch to your own key.`
+      : `${limit - used} of ${limit} free placements left.`;
+  $('buy-month').hidden = plus;
+  $('buy-year').hidden = plus;
+  $('manage').hidden = !a.canManage;
+  setMsg('auth-msg', '');
+}
+
+$('signin-form').onsubmit = async (e) => {
+  e.preventDefault();
+  codeEmail = $<HTMLInputElement>('email').value.trim();
+  setMsg('auth-msg', 'Sending…');
+  try {
+    await sendCode(codeEmail);
+    $('code-form').hidden = false;
+    $<HTMLInputElement>('code').focus();
+    setMsg('auth-msg', `We emailed a code to ${codeEmail}. It can take a minute to arrive.`);
+  } catch (err) {
+    setMsg('auth-msg', problem(err), true);
+  }
+};
+
+$('code-form').onsubmit = async (e) => {
+  e.preventDefault();
+  setMsg('auth-msg', 'Signing in…');
+  try {
+    await verifyCode(codeEmail, $<HTMLInputElement>('code').value.replace(/\s/g, ''));
+    $<HTMLInputElement>('code').value = '';
+    $('code-form').hidden = true;
+    setMsg('auth-msg', '');
+    refreshAccount();
+  } catch (err) {
+    setMsg('auth-msg', problem(err), true);
+  }
+};
+
+$('sign-out').onclick = async () => {
+  await signOut();
+  refreshAccount();
+};
+
+async function openBilling(get: () => Promise<string>) {
+  setMsg('auth-msg', 'Opening…');
+  try {
+    await chrome.tabs.create({ url: await get() });
+    setMsg('auth-msg', 'Finish in the new tab. Your plan updates here when you come back.');
+  } catch (err) {
+    setMsg('auth-msg', problem(err), true);
+  }
+}
+$('buy-month').onclick = () => openBilling(() => checkoutUrl('month'));
+$('buy-year').onclick = () => openBilling(() => checkoutUrl('year'));
+$('manage').onclick = () => openBilling(portalUrl);
+
+// After paying in another tab, show the new plan as soon as the panel is looked at again.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !sheet.hidden && draft?.aiMode === 'pluck') refreshAccount();
+});
+window.addEventListener('focus', () => {
+  if (!sheet.hidden && draft?.aiMode === 'pluck') refreshAccount();
+});
 
 const delBtn = $('delete-project');
 function disarmDelete() {

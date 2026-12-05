@@ -1,7 +1,7 @@
-# Chrome Web Store submission: Pluck 0.2.1
+# Chrome Web Store submission: Pluck 0.3.0
 
 Everything the Developer Dashboard asks for, in the order it asks. Copy each block into the
-matching field. Upload file: `.output/pluck-0.2.1-chrome.zip` (rebuild with `npm run zip`).
+matching field. Upload file: `.output/pluck-0.3.0-chrome.zip` (rebuild with `npm run zip`).
 
 ---
 
@@ -18,7 +18,7 @@ matching field. Upload file: `.output/pluck-0.2.1-chrome.zip` (rebuild with `npm
 
 ## 2. Package tab
 
-Upload `pluck-0.2.1-chrome.zip`. Name, version, icons and permissions are read from it.
+Upload `pluck-0.3.0-chrome.zip`. Name, version, icons and permissions are read from it.
 
 ---
 
@@ -51,7 +51,9 @@ WHAT IT KEEPS
 • A source link and time on every snippet
 
 SMART PLACEMENT (OPTIONAL)
-Turn on Smart placement in settings and add your own Anthropic API key. An AI model then reads the outline of your note and puts each new snippet where it belongs: under the matching section, or in a new section it names. Your words are never rewritten; it only chooses the position.
+An AI model reads the outline of your note and puts each new snippet where it belongs: under the matching section, or in a new section it names. Your words are never rewritten; it only chooses the position. Two ways to use it:
+• Pluck AI: sign in with your email and get 50 free placements. Then Pluck Plus is $3 a month or $24 a year, with no API key needed.
+• Your own key, free forever: Anthropic (Claude), OpenAI, Google Gemini, OpenRouter (hundreds of models), or any OpenAI-compatible server, including local models with Ollama or LM Studio.
 
 YOUR NOTES, YOUR WAY
 • Edit, reorder or delete any snippet; add your own section headings
@@ -60,7 +62,7 @@ YOUR NOTES, YOUR WAY
 • Separate projects for each topic you're learning
 
 PRIVATE BY DESIGN
-Your notes are stored only in your browser. There are no accounts and no Pluck servers. Selected text leaves your computer only if you turn on Smart placement, and then it goes only to Anthropic, using your own key.
+Your notes are stored only in your browser and are never uploaded. An account is optional and only needed for Pluck AI. Selected text leaves your computer only if you turn on Smart placement, and then only to the AI you chose.
 
 SHORTCUTS
 • Alt+Shift+N: turn Capture on or off for this tab
@@ -114,13 +116,14 @@ Pluck saves text, tables and charts that the user selects on a web page into not
 | Optional host permission `<all_urls>` | `Not granted at install. The first time the user clicks Capture, Pluck asks for it with Chrome's permission prompt, so the user can capture from any site they read (AI chats, documentation, articles). It is used to read the selection the user makes while capture is on, and to screenshot a chart the user selected (chrome.tabs.captureVisibleTab requires all-site access). Nothing is read unless the user turns on capture for that tab or chooses "Pluck to notes".` |
 
 **Are you using remote code?** → **No, I am not using remote code.**
-(All code is in the package. The Anthropic API returns data, not code.)
+(All code is in the package. The AI providers and Pluck's server return data, not code.)
 
 **Data usage: what user data do you collect?** Tick:
-- ☑ **Website content**: the text and images the user selects. Sent to Anthropic only when the user turns on Smart placement.
-- ☑ **Authentication information**: the user's own Anthropic API key, kept in the browser and sent only to Anthropic to authenticate the user's requests.
+- ☑ **Personally identifiable information**: the user's email address, only if they create a Pluck account for Pluck AI.
+- ☑ **Authentication information**: the user's own AI provider API keys (kept in the browser, sent only to that provider) and the Pluck sign-in token.
+- ☑ **Website content**: the text the user selects. Sent for Smart placement only, to the AI the user chose.
 
-Leave everything else unticked (personal info, health, financial, location, web history, user activity, personal communications).
+Leave everything else unticked. Payments go through Dodo Payments' own checkout page, so Pluck doesn't collect financial information. Also leave health, location, web history, user activity and personal communications unticked.
 
 **Certify all three:**
 - ☑ I do not sell or transfer user data to third parties, outside of the approved use cases
