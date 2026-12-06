@@ -59,7 +59,11 @@ export default defineBackground(() => {
   });
 
   chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
-    const tabId = msg.type === 'get-capture-state' || msg.type === 'capture-state' ? (msg.tabId ?? sender.tab?.id) : sender.tab?.id;
+    // Messages from the side panel name their tab; the panel itself isn't a tab, so sender.tab is empty.
+    const tabId =
+      msg.type === 'get-capture-state' || msg.type === 'capture-state' || msg.type === 'enable'
+        ? (msg.tabId ?? sender.tab?.id)
+        : sender.tab?.id;
     if (msg.type === 'get-capture-state') {
       ready.then(() => reply({ type: 'capture-state', on: tabId != null && captureTabs.has(tabId), tabId }));
       return true; // reply asynchronously

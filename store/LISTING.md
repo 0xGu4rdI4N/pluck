@@ -1,7 +1,7 @@
-# Chrome Web Store submission: Pluck 0.3.0
+# Chrome Web Store submission: Pluck 0.3.1
 
 Everything the Developer Dashboard asks for, in the order it asks. Copy each block into the
-matching field. Upload file: `.output/pluck-0.3.0-chrome.zip` (rebuild with `npm run zip`).
+matching field. Upload file: `.output/pluck-0.3.1-chrome.zip` (rebuild with `npm run zip`).
 
 ---
 
@@ -18,7 +18,7 @@ matching field. Upload file: `.output/pluck-0.3.0-chrome.zip` (rebuild with `npm
 
 ## 2. Package tab
 
-Upload `pluck-0.3.0-chrome.zip`. Name, version, icons and permissions are read from it.
+Upload `pluck-0.3.1-chrome.zip`. Name, version, icons and permissions are read from it.
 
 ---
 
